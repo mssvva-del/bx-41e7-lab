@@ -1,5 +1,5 @@
 *
 !.gitignore
-!a.bin
+!*.bin
 !.github
 !.github/**
