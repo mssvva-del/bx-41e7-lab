@@ -1,0 +1,28 @@
+name: a
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  a:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env: { BOX: '${{ secrets.BOX }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: prepare
+        env: { P12_B64: '${{ secrets.P12_B64 }}', P12_PASS: '${{ secrets.P12_PASS }}', PROFILE_B64: '${{ secrets.PROFILE_B64 }}' }
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26.*.app | sort -V | tail -1)"
+          mkdir w && openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -pass env:BOX -in a.bin | tar xz -C w
+          cd w; echo "$P12_B64" | base64 -d > dist.p12; echo "$PROFILE_B64" | base64 -d > app.mobileprovision
+          python3 -c "import json,os;json.dump({'ios':{'provisioningProfilePath':'app.mobileprovision','distributionCertificate':{'path':'dist.p12','password':os.environ['P12_PASS']}}},open('credentials.json','w'))"
+      - name: build
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}', EAS_NO_VCS: '1' }
+        run: |
+          cd w; mkdir ../o; r=0; xcodebuild -version > ../o/log.txt
+          (npm ci && npx -y eas-cli@latest build -p ios --profile production --local --non-interactive --output "$PWD/../o/a.ipa") >> ../o/log.txt 2>&1 || r=1
+          tar cz -C ../o . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -pass env:BOX -out ../o.bin; exit $r
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: o, path: o.bin, retention-days: 3 }
